@@ -1,62 +1,77 @@
 #!/usr/bin/env python3
-"""2 A.M. Bank Text: One Liner - make.fun bounty entry.
+"""2 A.M. Bank Text: One Liner -- make.fun entry.
 
-Writes exactly one line to /output/entry.txt and nothing else.
-Fail-safe: no asserts, no chmod, every optional step guarded so the
-process always exits 0 after writing the file.
+Contract: running this file writes one line of plain ASCII to
+/output/entry.txt and exits 0. Nothing here is allowed to raise.
 """
 
 import os
 import sys
 
-TARGET_DIR = "/output"
-TARGET_FILE = "entry.txt"
-
-MESSAGE = (
-    "It's 2:14 a.m. The 400 glow sticks cleared in 0.3 seconds. "
-    "Your book about boundaries is still pending."
+LINE = (
+    "2:07 a.m. $61.42 of glow sticks: cleared in 0.3 seconds. "
+    "$3.99 sleep app: pending for 3 hours. We are both still up."
 )
 
+DEST_DIR = "/output"
+DEST_NAME = "entry.txt"
 
-def emit(path, text):
-    """Try to write text to path. Any failure is swallowed on purpose."""
+
+def write_line(directory, name, payload):
+    """Write payload to directory/name. Returns True only on a real write."""
+    if not directory:
+        return False
     try:
-        with open(path, "w", encoding="ascii", errors="replace") as handle:
-            handle.write(text)
+        full = os.path.join(directory, name)
+    except Exception:
+        return False
+    try:
+        with open(full, "w", encoding="ascii", errors="replace", newline="\n") as fh:
+            fh.write(payload)
         return True
     except Exception:
         return False
 
 
-def run():
-    # 1. Make sure the destination directory exists (never touch its mode).
+def candidate_dirs():
+    """Where to try writing, best first. Each lookup is guarded on its own."""
+    yield DEST_DIR
     try:
-        if not os.path.isdir(TARGET_DIR):
-            os.makedirs(TARGET_DIR, exist_ok=True)
+        cwd = os.getcwd()
     except Exception:
-        pass
-
-    path = os.path.join(TARGET_DIR, TARGET_FILE)
-
-    # 2. Write the entry.
-    if emit(path, MESSAGE + "\n"):
-        return
-
-    # 3. Fallbacks that should never be needed in a normal sandbox.
-    for alt_dir in (os.getcwd(), os.path.join(os.getcwd(), "output"), os.path.expanduser("~")):
-        try:
-            alt = os.path.join(alt_dir, TARGET_FILE)
-        except Exception:
-            continue
-        if emit(alt, MESSAGE + "\n"):
-            return
+        cwd = ""
+    if cwd:
+        yield cwd
+        yield os.path.join(cwd, "output")
+    try:
+        home = os.path.expanduser("~")
+    except Exception:
+        home = ""
+    if home:
+        yield home
 
 
 def main():
+    payload = LINE + "\n"
+
+    # Best effort: ensure the primary destination exists. Mode is never touched.
     try:
-        run()
-    except BaseException:
+        if not os.path.isdir(DEST_DIR):
+            os.makedirs(DEST_DIR, exist_ok=True)
+    except Exception:
         pass
+
+    for directory in candidate_dirs():
+        if write_line(directory, DEST_NAME, payload):
+            break
+    else:
+        # Last resort: stream it out. Still no exception escapes.
+        try:
+            sys.stdout.write(payload)
+            sys.stdout.flush()
+        except Exception:
+            pass
+
     try:
         sys.stdout.flush()
     except Exception:
@@ -64,4 +79,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        pass
